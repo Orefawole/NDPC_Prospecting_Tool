@@ -31,21 +31,21 @@ python -m pip install -r requirements.txt
 python -m prospect_intel init
 ```
 
-You don't need a `.env` file to start. Without one, the tool uses OpenStreetMap to find businesses and its built-in rules to analyse them.
+You don't need a `.env` file to start. Without one, the tool uses Overture Maps, a free business map built from Meta, Microsoft and OpenStreetMap data, to find businesses and its built-in rules to analyse them.
 
 ## 2. Running the tool, step by step
 
 The tool works in four stages: find businesses, check them against NDPC, analyse and score them, then view or export the results. Steps 2.1 and 2.2 are the usual first run.
 
-### 2.1 Test with one state (1 to 2 minutes)
+### 2.1 Test with one state (about 1 minute)
 
 ```powershell
 python -m prospect_intel discover --cities Lagos
 ```
 
-Each step prints a line like `120 places in OpenStreetMap, 95 named businesses, 6 with websites`, then `saved 6 new`. You can name any state, or a big city such as Port Harcourt, Ibadan or Kano. Put names that contain a space in quotes, for example `--cities "Cross River"`.
+The first run downloads the Nigeria data (about 20 MB, under a minute). After that it is reused from `data\cache`, so later runs take seconds. Each step prints a line like `Lagos: health: 1812 businesses, 784 with websites`, then `saved 769 new`. You can name any state, or a big city such as Port Harcourt, Ibadan or Kano. Put names that contain a space in quotes, for example `--cities "Cross River"`.
 
-### 2.2 Search all of Nigeria (20 to 40 minutes)
+### 2.2 Search all of Nigeria (1 to 2 minutes)
 
 ```powershell
 python -m prospect_intel discover
@@ -55,7 +55,7 @@ This covers all 36 states and the FCT for Finance, Health and Insurance. Results
 
 ### 2.3 Optional: include businesses without a website
 
-Most Nigerian businesses in OpenStreetMap don't list a website. This adds them too, often with a phone number:
+Many Nigerian businesses don't list a website, or list only Instagram or WhatsApp. This adds them too, often with a phone number:
 
 ```powershell
 python -m prospect_intel discover --include-no-website
@@ -158,7 +158,7 @@ You can see your leads in two places: the dashboard in your browser, and a CSV f
 - The table is sorted by score, highest first. Click a column heading to sort by it.
 - **Download CSV** saves exactly what the filters show.
 - Pick a business under **Lead detail** to see its summary, score breakdown, public contacts, gap signals and every piece of evidence with the page it came from.
-- The **City** column shows the state for businesses found through OpenStreetMap.
+- The **City** column shows the state for businesses found through Overture Maps or OpenStreetMap.
 
 **Reading a lead:**
 
@@ -174,16 +174,16 @@ Most messages are normal. The table lists the ones you are likely to see, from t
 
 | You see | What it means | What to do |
 | --- | --- | --- |
-| `502 Bad Gateway` or `504 Gateway Timeout`, then `trying next server` | A free OpenStreetMap server is busy. The tool tries 4 servers, then retries after 20 and 60 seconds. | Nothing. Wait for the step to finish. |
-| `could not get Bauchi finance: ...` | All 4 servers failed 3 times for that step. Everything else is still saved. | At the end, the tool prints the exact commands to rerun. Run them later, for example `python -m prospect_intel discover --cities "Bauchi" --sectors finance`. |
-| `0 places in OpenStreetMap` for every step of a state | The state wasn't found in OpenStreetMap. | Send the output to Claude. |
-| `... places ..., 0 with websites` | That state has places on the map, but none list a website. | Normal for many states. Add `--include-no-website` if you want them anyway. |
+| `Could not download Overture Maps data` | The first download failed, usually no internet connection. | Check your connection and run the command again. Once downloaded, no connection is needed for this step. |
+| `502 Bad Gateway` or `504 Gateway Timeout`, then `trying next server` | Only with `--source osm`: a free OpenStreetMap server is busy. The tool tries 4 servers, then retries after 20 and 60 seconds. | Nothing. Wait for the step to finish. |
+| `could not get Bauchi finance: ...` | All 4 servers failed 3 times for that step. Everything else is still saved. | At the end, the tool prints the exact commands to rerun. Run them later, for example `python -m prospect_intel discover --source osm --cities "Bauchi" --sectors finance`. |
+| `... businesses, 0 with websites` | That state has businesses on the map, but none list a website. | Normal for many states. Add `--include-no-website` if you want them anyway. |
 | `ModuleNotFoundError: No module named 'httpx'` (or another package) | A required package isn't installed. | Run `python -m pip install -r requirements.txt`. |
 | `No module named prospect_intel` | The terminal isn't in the project folder. | Run the `cd` command from section 1, then try again. |
 | `running scripts is disabled on this system` | Windows is blocking a script, usually a virtual environment's `Activate.ps1`. You don't need it with the `python -m` commands in this guide. | Ignore it. If you do want scripts allowed, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and answer Y. |
 | `'streamlit' is not recognized` | Windows can't find the streamlit program. | Use `python -m streamlit run dashboard\app.py` instead. |
 | `'python' is not recognized` | Python isn't on your PATH. | Try `py` in place of `python` in every command, or reinstall Python with **Add python.exe to PATH** ticked. |
-| `GOOGLE_PLACES_API_KEY is not set` | Google search was requested without a key. | Leave out `--source google`. OpenStreetMap is the default. |
+| `GOOGLE_PLACES_API_KEY is not set` | Google search was requested without a key. | Leave out `--source google`. Overture Maps is the default. |
 | `git pull` says your local changes would be overwritten | You edited a file that Claude also changed. | Run `git stash`, then `git pull`. |
 
 ### Adding a Claude key later

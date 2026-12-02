@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,8 +37,19 @@ def add_business(s: Session, **fields) -> tuple[Business, bool]:
     return b, True
 
 
-def process_business(s: Session, b: Business, crawler: Crawler, records: list[NdpcRecord], use_claude: bool = True) -> Lead:
-    pages, skip = crawler.crawl_site(b.website) if b.website else ([], "no website listed")
+def crawl(crawler: Crawler, website: str | None):
+    """(pages, skip_reason) for one site. Safe to call from worker threads."""
+    if not website:
+        return [], "no website listed"
+    try:
+        return crawler.crawl_site(website)
+    except Exception as e:  # a broken site must not stop the batch
+        return [], f"crawl failed: {type(e).__name__}"
+
+
+def process_business(s: Session, b: Business, crawler: Crawler, records: list[NdpcRecord], use_claude: bool = True,
+                     crawled=None) -> Lead:
+    pages, skip = crawled if crawled is not None else crawl(crawler, b.website)
     findings = signals.extract(pages)
 
     b.evidence.clear()
@@ -82,24 +94,39 @@ def process_business(s: Session, b: Business, crawler: Crawler, records: list[Nd
 
 
 def run(s: Session, crawler: Crawler | None = None, limit: int | None = None, refresh: bool = False,
-        use_claude: bool = True, sector: str | None = None) -> int:
+        use_claude: bool = True, sector: str | None = None, workers: int = 1) -> int:
+    """Score businesses. workers > 1 crawls that many different sites at once; each
+    site still gets the polite per-page delay. Database writes stay on this thread."""
     crawler = crawler or Crawler()
     records = list(s.scalars(select(NdpcRecord)))
     q = select(Business)
     if sector:
         q = q.where(Business.sector == sector)
+    todo = [b for b in s.scalars(q).all() if refresh or not b.lead]
+    if limit:
+        todo = todo[:limit]
+    log.info("%d businesses to score with %d worker(s)", len(todo), workers)
     done = 0
-    for b in s.scalars(q).all():
-        if b.lead and not refresh:
-            continue
+
+    def score_one(b, crawled):
+        nonlocal done
         try:
-            process_business(s, b, crawler, records, use_claude)
+            process_business(s, b, crawler, records, use_claude, crawled)
             s.commit()
             done += 1
-            log.info("scored %s", b.name)
+            log.info("[%d/%d] scored %s", done, len(todo), b.name)
         except Exception:  # keep the batch going, log the failure
             s.rollback()
             log.exception("failed on %s", b.name)
-        if limit and done >= limit:
-            break
+
+    if workers <= 1:
+        for b in todo:
+            score_one(b, None)
+        return done
+    jobs = [(b.id, b.website) for b in todo]
+    by_id = {b.id: b for b in todo}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(crawl, crawler, site): bid for bid, site in jobs}
+        for f in as_completed(futures):
+            score_one(by_id[futures[f]], f.result())
     return done

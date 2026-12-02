@@ -4,3 +4,4 @@ __pycache__/
 data/prospects.db
 data/exports/
 .pytest_cache/
+data/cache/

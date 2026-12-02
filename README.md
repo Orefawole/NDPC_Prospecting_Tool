@@ -6,7 +6,7 @@ Every lead carries business info, public contact channels, evidence links, an ND
 
 ## How it works
 
-1. **Discover**: OpenStreetMap via the free Overpass API (no key, all 36 states + FCT, state by state), Google Places if you have a key, or a CSV you're permitted to use. Bank branches collapse to one entry per brand per state. Duplicates are merged by source ID, domain, or name+location.
+1. **Discover**: Overture Maps Places by default (no key, no busy servers: the Nigeria slice is downloaded once per monthly release, about 20 MB, then filtered locally), OpenStreetMap via the Overpass API (`--source osm`), Google Places if you have a key, or a CSV you're permitted to use. Bank branches collapse to one entry per brand per state. Duplicates are merged by source ID, domain, or name+location.
 2. **Crawl**: up to 6 public pages per site (privacy, cookie, contact, booking, signup, about), robots.txt respected, 2 s delay, own domain only, no form submission.
 3. **Extract signals**: booking/signup forms, BVN/NIN/KYC, health, biometric, payment gateways, trackers, cookie consent tools, privacy policy, NDPA vs NDPR wording, DPO contact, public email/phone.
 4. **Analyse**: Claude (`claude-opus-5-5`, structured output) reads the evidence and returns data categories, sensitive data, likely tier (per the NDPC Guidance Notice) and neutral gap notes. Without an API key, or if a call fails, a transparent rule set produces the same fields.
@@ -36,7 +36,7 @@ python -m prospect_intel export --out data\exports\leads.csv
 streamlit run dashboard\app.py
 ```
 
-`discover` uses OpenStreetMap automatically when no Google key is set (`--source osm` forces it). `--cities` takes state names or big-city names (Port Harcourt, Ibadan, Kano...), or `all`. Add `--include-no-website` to keep OSM entries without a website; they can't be crawled and land in "check by hand". OSM data is (c) OpenStreetMap contributors, ODbL: keep that credit on shared exports.
+`discover` uses Overture Maps automatically when no Google key is set (`--source overture` forces it, `--source osm` uses the Overpass servers instead). The data is cached in `data/cache/`; `--refresh-data` downloads it again. Social links (Instagram, WhatsApp, Linktree...) are not treated as websites. `--cities` takes state names or big-city names (Port Harcourt, Ibadan, Kano...), or `all`. Add `--include-no-website` to keep entries without a website; they can't be crawled and land in "check by hand". Credit the data on shared exports: Overture Maps Foundation (CDLA Permissive 2.0); OpenStreetMap contributors (ODbL).
 
 ## Real run (macOS/Linux)
 
